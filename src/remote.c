@@ -70,3 +70,5 @@ int rstat(int client_fd, const char* path, struct stat *stbuf){
 
    return -1; 
 }
+
+// NADA

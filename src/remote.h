@@ -35,3 +35,5 @@ ssize_t rpwrite(int client_fd, const char* path, const char *buffer, size_t size
 ssize_t rpread(int client_fd, const char* path, char *buffer, size_t size, off_t offset);
 
 int rstat(int client_fd, const char* path, struct stat *stbuf);
+
+// NADA

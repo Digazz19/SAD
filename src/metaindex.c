@@ -3,6 +3,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+// NADA
+
 Index* index_init() {
     Index *index = malloc(sizeof(Index));
     if (!index) return NULL;

@@ -21,6 +21,8 @@ typedef struct index {
 	pthread_cond_t cond;
 } Index;
 
+// NADA
+
 
 //Initializes the index structure
 //Returns NULL in case of failure and a pointer to the struct otherwise

@@ -9,6 +9,8 @@
 #include <stdlib.h>
 #include "remote.h"
 
+// NADA
+
 int client_fd; // Global socket descriptor para comunicação com o servidor
 
 // Função getattr (stat) – usada por praticamente todas as operações POSIX
