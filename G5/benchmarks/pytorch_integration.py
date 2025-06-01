@@ -7,8 +7,11 @@ class FSDataset(Dataset):
         self.mount_point = mount_point
     
     def __getitem__(self, index):
-        with open(f"{self.mount_point}/batch_{index}.pt", 'rb') as f:
-            return torch.load(f)
-    
+        try:
+            with open(f"{self.mount_point}/batch_{index}.pt", 'rb') as f:
+                return torch.load(f)
+        except FileNotFoundError:
+            raise IndexError(f"Arquivo batch_{index}.pt não encontrado")
+
     def __len__(self):
         return len(os.listdir(self.mount_point))

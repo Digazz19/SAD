@@ -30,14 +30,11 @@ class DeepLearningFS(Operations):
 
 def mount(mount_point, fuse_options):
     parsed_options = []
-    i = 0
-    while i < len(fuse_options):
-        if fuse_options[i] == '-o':
-            parsed_options.extend(['-o', fuse_options[i+1]])
-            i += 2
+    for opt in fuse_options:
+        if opt == "-o":
+            parsed_options.extend(["-o", "allow_other,foreground"])
         else:
-            parsed_options.append(fuse_options[i])
-            i += 1
+            parsed_options.append(opt)
     
     FUSE(
         DeepLearningFS(),

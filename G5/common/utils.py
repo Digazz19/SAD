@@ -22,19 +22,6 @@ def get_healthy_servers(known_servers: List[str]) -> List[str]:
     # Implementar lógica de health check real em produção
     return known_servers
 
-class ReplicaManager:
-    """Gestão de réplicas com failover automático."""
-    def __init__(self, replication_factor: int = 2):
-        self.replication_factor = replication_factor
-
-    def select_replica_nodes(self, primary: str, all_nodes: List[str]) -> List[str]:
-        """Seleciona nós para replicação usando round-robin."""
-        index = all_nodes.index(primary)
-        return [
-            all_nodes[(index + i) % len(all_nodes)]
-            for i in range(self.replication_factor)
-        ]
-
 def validate_file_path(path: str) -> bool:
     """Valida caminhos de ficheiro para prevenir path traversal."""
     return not ('../' in path or '//' in path)

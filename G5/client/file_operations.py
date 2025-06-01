@@ -29,20 +29,37 @@ class DistributedFileOperations:
             except Exception as e:
                 logger.warning(f"Falha em {server}: {str(e)}")
         return {'st_mode': 0o100644, 'st_size': 0}
+    
+
+    def read_data(self, path, size, offset):
+        for server in self.servers:
+            try:
+                response = self.session.get(
+                    f"{server}/data/{path}",
+                    headers={'Range': f'bytes={offset}-{offset+size-1}'}
+                )
+                if response.status_code == 200:
+                    return response.content[offset:offset+size]
+            except Exception as e:
+                logger.warning(f"Falha em {server}: {str(e)}")
+        raise FileNotFoundError
+
 
     def write_data(self, path, data):
         path = path.lstrip('/')
         primary_index = consistent_hash(path, len(self.servers))
         primary = self.servers[primary_index]
-        
+    
         try:
-            response = self.session.put(
-                f"{primary}/data/{path}",
-                data=data,
-                timeout=5
-            )
+            # Escrita no primário
+            response = self.session.put(f"{primary}/data/{path}", data=data, timeout=5)
             if response.status_code != 200:
                 raise IOError("Falha na escrita primária")
+        
+            # Replicação (adicionar esta parte)
+            from servers.replica_manager import ReplicaManager
+            ReplicaManager().replicate(path, data)
+        
         except Exception as e:
-            logger.error(f"Erro crítico na escrita: {str(e)}")
+            logger.error(f"Erro crítico: {str(e)}")
             raise

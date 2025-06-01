@@ -43,9 +43,10 @@ def handle_data(filepath):
             metadata[filepath] = {
                 'st_mode': 0o100644,
                 'st_size': len(data),
-                'st_blocks': (len(data) + 511) // 512
+                'st_blocks': (len(data) + 511) // 512,
             }
-            ReplicaManager(servers=[s for s in SERVERS if s != request.base_url]).replicate(filepath, data)
+            current_server = f"http://{request.host}"
+            ReplicaManager(servers=[s for s in SERVERS if s != current_server]).replicate(filepath, data)
             logger.info(f"Arquivo {filepath} armazenado (Tamanho: {len(data)} bytes)")
             return jsonify({'status': 'ok'}), 200
             
