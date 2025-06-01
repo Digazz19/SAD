@@ -15,8 +15,9 @@ class DistributedFileOperations:
 
     def get_metadata(self, path):
         path = path.lstrip('/')
-        if path in self.metadata_cache:
-            return self.metadata_cache.get(path)
+        cached = self.metadata_cache.get(path)
+        if cached:
+            return cached
         
         for server in self.servers:
             try:

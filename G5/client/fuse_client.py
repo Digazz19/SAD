@@ -30,13 +30,14 @@ class DeepLearningFS(Operations):
 
 def mount(mount_point, fuse_options):
     parsed_options = []
-    for opt in fuse_options:
-        if opt.startswith("-o"):
-            # Dividir opções separadas por vírgula
-            for sub_opt in opt.split("=")[1].split(","):
-                parsed_options.extend(["-o", sub_opt])
+    i = 0
+    while i < len(fuse_options):
+        if fuse_options[i] == '-o':
+            parsed_options.extend(['-o', fuse_options[i+1]])
+            i += 2
         else:
-            parsed_options.append(opt)
+            parsed_options.append(fuse_options[i])
+            i += 1
     
     FUSE(
         DeepLearningFS(),
@@ -45,7 +46,6 @@ def mount(mount_point, fuse_options):
         nothreads=True,
         foreground=True
     )
-    logger.info(f"Sistema de ficheiros montado em {mount_point}")
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
