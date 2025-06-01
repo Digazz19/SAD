@@ -1,3 +1,6 @@
+# common/caching.py
+from collections import OrderedDict  # Adicione esta linha
+
 class LRUCache:
     def __init__(self, capacity):
         self.capacity = capacity
