@@ -28,12 +28,11 @@ class DeepLearningFS(Operations):
     def readdir(self, path, fh):
         return ['.', '..']
 
-
-def mount(mount_point, fuse_args):
+def mount(mount_point, fuse_options):
     FUSE(
         DeepLearningFS(),
         mount_point,
-        **fuse_args,
+        *fuse_options,  # Passa opções como lista
         nothreads=True,
         foreground=True
     )
@@ -42,14 +41,14 @@ def mount(mount_point, fuse_args):
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         print("Uso: python -m client.fuse_client <ponto_de_montagem> [opções_do_FUSE]")
-        print("Exemplo: python -m client.fuse_client /mnt/dlfs -o allow_other,default_permissions")
+        print("Exemplo: python -m client.fuse_client /mnt/dlfs -o allow_other,foreground")
         sys.exit(1)
     
     mount_point = sys.argv[1]
-    fuse_args = {'args': sys.argv[2:]}  # Captura -o allow_other, etc.
+    fuse_options = sys.argv[2:]  # Captura todas as opções após o ponto de montagem
     
     try:
-        mount(mount_point, fuse_args)
+        mount(mount_point, fuse_options)
     except Exception as e:
         logger.error(f"Falha na montagem: {str(e)}")
         sys.exit(1)
