@@ -4,7 +4,7 @@ import requests
 class ReplicaManager:
     def __init__(self, replication_factor=2):
         self.replication_factor = replication_factor
-        self.servers = ['http://192.168.60.11:5000', 'http://192.168.60.12:5001']  # Lista explícita
+        self.servers = ['http://192.168.60.11:5000', 'http://192.168.60.12:5001']  # IPs fixos
 
     def replicate(self, path, data):
         for server in self.servers:
