@@ -29,17 +29,15 @@ class DeepLearningFS(Operations):
         return ['.', '..']
 
 def mount(mount_point, fuse_options):
-    # Processar opções manualmente para evitar erro de encoding
     parsed_options = []
-    i = 0
-    while i < len(fuse_options):
-        if fuse_options[i] == '-o':
-            parsed_options.extend(['-o', fuse_options[i+1]])
-            i += 2
+    for opt in fuse_options:
+        if opt.startswith("-o"):
+            # Dividir opções separadas por vírgula
+            for sub_opt in opt.split("=")[1].split(","):
+                parsed_options.extend(["-o", sub_opt])
         else:
-            parsed_options.append(fuse_options[i])
-            i += 1
-
+            parsed_options.append(opt)
+    
     FUSE(
         DeepLearningFS(),
         mount_point,
