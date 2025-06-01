@@ -11,4 +11,15 @@ class DeepLearningFS(Operations):
     def read(self, path, size, offset, fh):
         return self.ops.read_data(path, size, offset)
     
-    # Implementar outros métodos POSIX (write, mkdir, etc)
+    def write(self, path, data, offset, fh):
+        self.ops.write_data(path, data)
+        return len(data)
+    
+    def mkdir(self, path, mode):
+        pass  # Implementação opcional para diretórios
+    
+    def readdir(self, path, fh):
+        return ['.', '..']  # Listagem básica de diretórios
+
+def mount(mount_point):
+    FUSE(DeepLearningFS(), mount_point, nothreads=True, foreground=True)

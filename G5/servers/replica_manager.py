@@ -1,20 +1,20 @@
 import requests
+from common.utils import consistent_hash
 
 class ReplicaManager:
-    def __init__(self):
-        self.replication_factor = 2
-    
+    def __init__(self, replication_factor=2):
+        self.replication_factor = replication_factor
+
     def replicate(self, path, data):
-        primary_server = consistent_hash(path)
-        replicas = self.select_replica_nodes(primary_server)
+        primary_index = consistent_hash(path, len(self.servers))
+        replicas = []
+        
+        for i in range(self.replication_factor):
+            replica_index = (primary_index + i) % len(self.servers)
+            replicas.append(self.servers[replica_index])
         
         for server in replicas:
-            requests.put(
-                f"http://{server}/replica/{path}",
-                data=data,
-                headers={'X-Replica': 'true'}
-            )
-    
-    def check_replica_consistency(self):
-        # Implementar verificação periódica de consistência
-        pass
+            try:
+                requests.put(f"{server}/data/{path}", data=data)
+            except requests.exceptions.ConnectionError:
+                continue
