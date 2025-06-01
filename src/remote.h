@@ -10,10 +10,14 @@
 #define BSIZE 4096
 #define PSIZE 512
 #define PORT 5000
-#define IP "127.0.0.1"
+#define IP "192.168.60.101"
 #define READ 0
 #define WRITE 1
-#define STAT 2
+#define STAT 2 
+#define UNLINK 3
+#define MKDIR 4
+#define READDIR 5
+#define RMDIR 6
 
 typedef struct msg{
 	int op;
@@ -22,6 +26,7 @@ typedef struct msg{
 	off_t offset;
 	size_t size;
 	ssize_t res;
+	mode_t mode;
 	struct stat st;
 } MSG;
 
@@ -36,4 +41,4 @@ ssize_t rpread(int client_fd, const char* path, char *buffer, size_t size, off_t
 
 int rstat(int client_fd, const char* path, struct stat *stbuf);
 
-// NADA
+int rpunlink(int client_fd, const char* path);

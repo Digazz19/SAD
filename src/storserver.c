@@ -4,159 +4,266 @@
 #include <string.h>
 #include <signal.h>
 #include <fcntl.h>
-#include <unistd.h>
-#include <sys/stat.h>
-#include <sys/types.h>
-
 #include "remote.h"
 #include "metaindex.h"
 
 #define SPATH "/home/vagrant/server/"
 int server_fd;
-Index* index_meta;  // estrutura global para os metadados
+Index *fd_cache = NULL;
 
 void intHandler(int dummy) {
+
     printf("Server shutting down\n");
     close(server_fd);
-    index_destroy(index_meta);
-    exit(0);
+    exit(0);   
 }
 
-// Constrói o path absoluto no servidor
+
+//replaces path given by client (fuse) (e.g., /backend/file1.txt with /home/vagrant/server/file1.txt)
 void handle_path(char* oldpath, char* newpath) {
-    snprintf(newpath, PSIZE, "%s%s", SPATH, oldpath + 8); // remove "/backend" (~8 caracteres)
+    // Extrai apenas o nome do arquivo (último componente do caminho)
+    char *filename = strrchr(oldpath, '/');  // Encontra a última barra '/'
+    if (filename == NULL) {
+        // Se não houver barras, usa o caminho completo como nome de arquivo
+        filename = oldpath;
+    } else {
+        // Avança para o caractere após a barra
+        filename++;
+    }
+
+    // Constrói o novo caminho no servidor
+    strcpy(newpath, SPATH);              // Ex: "/home/vagrant/server/"
+    strcat(newpath, filename);           // Ex: "arquivo.txt"
+    printf("Converted path: %s -> %s\n", oldpath, newpath);  // Log para depuração
 }
 
-// Operação WRITE (dummy + armazenamento de metadados)
+//TODO ex1 - dummy example
+//Note: Create file if it doesn't exist
 void handle_write(int socket_fd, MSG m) {
     char path[PSIZE];
     handle_path(m.path, path);
 
-    printf("Server: message received for oldpath: %s newpath: %s\n", m.path, path);
-
-    // Cria ficheiro se não existir
-    int fd = open(path, O_WRONLY | O_CREAT, 0644);
-    if (fd < 0) {
-        perror("open");
-        strcpy(m.buffer, "write failed");
-    } else {
-        write(fd, m.buffer, strlen(m.buffer)); // escreve dados fictícios
-        close(fd);
-
-        // Obtém metadados
-        struct stat st;
-        if (stat(path, &st) == 0) {
-            Indexmeta meta;
-            meta.size = st.st_size;
-            meta.atime = st.st_atime;
-            meta.mtime = st.st_mtime;
-            meta.ctime = st.st_ctime;
-            meta.mode = st.st_mode;
-            meta.uid = st.st_uid;
-            meta.gid = st.st_gid;
-            snprintf(meta.location, sizeof(meta.location), "%s", path);
-
-            index_add(index_meta, m.path, meta);
-        }
-
-        strcpy(m.buffer, "write received");
+    printf("Server: handling write for path: %s\n", path);
+    
+    Indexmeta meta;
+    if (index_get(fd_cache, path, &meta) == -1) {
+        // Se não existir no cache, abre o arquivo e adiciona
+        meta.fd = open(path, O_RDWR | O_CREAT, 0644);
+        meta.last_access_time = time(NULL);
+        strncpy(meta.full_path, path, PATH_MAX);
+        index_add(fd_cache, path, meta);
     }
-
+    
+    lseek(meta.fd, m.offset, SEEK_SET);
+    m.res = write(meta.fd, m.buffer, m.size);
     write(socket_fd, &m, sizeof(m));
 }
 
-// Operação STAT (getattr remoto)
+void handle_read(int socket_fd, MSG m) {
+    char path[PSIZE];
+    handle_path(m.path, path);
+
+    Indexmeta meta;
+    if (index_get(fd_cache, path, &meta) == -1) {
+        meta.fd = open(path, O_RDONLY);  // Abre apenas para leitura
+        index_add(fd_cache, path, meta);
+    }
+
+    lseek(meta.fd, m.offset, SEEK_SET);
+    m.res = read(meta.fd, m.buffer, m.size);
+    write(socket_fd, &m, sizeof(m));
+}
+
 void handle_stat(int socket_fd, MSG m) {
     char path[PSIZE];
     handle_path(m.path, path);
 
     Indexmeta meta;
-    memset(&meta, 0, sizeof(meta));
-
-    if (index_get(index_meta, m.path, &meta) == 0) {
-        snprintf(m.buffer, sizeof(m.buffer),
-            "size=%ld mode=%o uid=%d gid=%d atime=%ld mtime=%ld ctime=%ld",
-            meta.size, meta.mode, meta.uid, meta.gid,
-            meta.atime, meta.mtime, meta.ctime
-        );
-    } else {
-        strcpy(m.buffer, "stat failed");
+    if (index_get(fd_cache, path, &meta) == -1) {
+        meta.fd = open(path, O_RDONLY);  // Abre temporariamente
+        close(meta.fd);                  // Não mantém no cache
     }
 
+    m.res = stat(path, &m.st);
     write(socket_fd, &m, sizeof(m));
 }
 
-// Operação READ (placeholder)
-void handle_read(int socket_fd, MSG m) {
+void handle_unlink(int socket_fd, MSG m) {
     char path[PSIZE];
     handle_path(m.path, path);
 
-    strcpy(m.buffer, "read not implemented");
+    Indexmeta meta;
+    if (index_get(fd_cache, path, &meta) == 0) {
+        close(meta.fd);                // Fecha o FD
+        index_remove(fd_cache, path);  // Remove do cache
+    }
+
+    m.res = unlink(path);  // Deleta o arquivo
     write(socket_fd, &m, sizeof(m));
 }
 
-int main(int argc, char const* argv[]) {
-    signal(SIGINT, intHandler);
+void handle_mkdir(int socket_fd, MSG m) {
+    char server_path[PSIZE];
+    handle_path(m.path, server_path);  // Converte caminho virtual para caminho real no servidor
 
-    struct sockaddr_in address;
-    socklen_t addrlen = sizeof(address);
-
-    index_meta = index_init();
-    if (!index_meta) {
-        fprintf(stderr, "Failed to initialize index\n");
-        exit(EXIT_FAILURE);
+    printf("Servidor: criando diretório '%s' (modo: %o)\n", server_path, m.mode);
+    
+    // Cria o diretório com as permissões especificadas
+    int res = mkdir(server_path, m.mode);
+    if (res < 0) {
+        m.res = -errno;  // Captura o código de erro
+        perror("Erro ao criar diretório");
+    } else {
+        m.res = 0;  // Sucesso
     }
 
+    // Envia resposta ao cliente
+    if (write(socket_fd, &m, sizeof(m)) < 0) {
+        perror("Falha ao enviar resposta mkdir");
+    }
+}
+
+void handle_readdir(int socket_fd, MSG m) {
+    char path[PSIZE];
+    handle_path(m.path, path);  // Converte caminho FUSE para caminho local
+
+    DIR *dir = opendir(path);
+    if (!dir) {
+        m.res = -errno;
+        write(socket_fd, &m, sizeof(m));
+        return;
+    }
+
+    struct dirent *entry;
+    while ((entry = readdir(dir)) != NULL) {
+        // Prepara mensagem com informações da entrada
+        MSG response;
+        memset(&response, 0, sizeof(response));
+        strncpy(response.path, entry->d_name, PSIZE - 1);
+        
+        // Preenche informações stat básicas
+        response.st.st_ino = entry->d_ino;
+        response.st.st_mode = entry->d_type << 12;
+        
+        write(socket_fd, &response, sizeof(response));
+    }
+
+    // Envia mensagem vazia para indicar fim da lista
+    MSG end_msg;
+    memset(&end_msg, 0, sizeof(end_msg));
+    write(socket_fd, &end_msg, sizeof(end_msg));
+
+    closedir(dir);
+}
+
+void handle_rmdir(int socket_fd, MSG m) {
+    char path[PSIZE];
+    handle_path(m.path, path);  // Converte caminho FUSE para caminho local
+    
+    // Verifica se o diretório está vazio antes de remover
+    DIR *dir = opendir(path);
+    if (dir) {
+        struct dirent *entry;
+        int is_empty = 1;
+        while ((entry = readdir(dir)) != NULL) {
+            if (strcmp(entry->d_name, ".") != 0 && strcmp(entry->d_name, "..") != 0) {
+                is_empty = 0;
+                break;
+            }
+        }
+        closedir(dir);
+        
+        if (is_empty) {
+            m.res = rmdir(path);
+        } else {
+            m.res = -ENOTEMPTY;  // Código de erro para diretório não vazio
+        }
+    } else {
+        m.res = -errno;
+    }
+    
+    write(socket_fd, &m, sizeof(m));
+}
+
+int main(int argc, char const* argv[])
+{
+    
+    signal(SIGINT, intHandler);
+
+
+    //structure for dealing with internet addresses
+    struct sockaddr_in address;
+
+    // Creating socket file descriptor
+    // https://man7.org/linux/man-pages/man2/socket.2.html
     if ((server_fd = socket(AF_INET, SOCK_STREAM, 0)) < 0) {
         perror("socket failed");
         exit(EXIT_FAILURE);
     }
 
+    //Initialize struct and parameters
     memset(&address, 0, sizeof(address));
     address.sin_family = AF_INET;
     address.sin_addr.s_addr = INADDR_ANY;
     address.sin_port = htons(PORT);
 
-    if (bind(server_fd, (struct sockaddr*)&address, sizeof(address)) < 0) {
+    // Attaches address to socket
+    // https://man7.org/linux/man-pages/man2/bind.2.html
+    if (bind(server_fd, (struct sockaddr*) &address, sizeof(address)) < 0) {
         perror("bind failed");
         exit(EXIT_FAILURE);
     }
 
+    // Listen for connections
+    //https://man7.org/linux/man-pages/man2/listen.2.html
     if (listen(server_fd, LISTEN_BACKLOG) < 0) {
         perror("listen");
         exit(EXIT_FAILURE);
     }
 
-    while (1) {
-        int new_socket = accept(server_fd, (struct sockaddr*)&address, &addrlen);
-        if (new_socket < 0) {
+    fd_cache = index_init();  // Inicializa o cache de FDs
+    if (!fd_cache) {
+        perror("Failed to initialize FD cache");
+        exit(EXIT_FAILURE);
+    }
+
+    printf("Servidor iniciado, ouvindo na porta %d...\n", PORT);
+
+    while(1){
+
+        int new_socket;
+    
+        socklen_t addrlen = sizeof(address);
+
+        //https://man7.org/linux/man-pages/man2/accept.2.html
+        if ((new_socket = accept(server_fd, (struct sockaddr*)&address, &addrlen)) < 0) {
             perror("accept");
-            continue;
+            exit(EXIT_FAILURE);
         }
 
+        //single threaded server... 
         ssize_t res;
         MSG m;
-        while ((res = read(new_socket, &m, sizeof(m))) > 0) {
-            switch (m.op) {
-                case WRITE:
-                    handle_write(new_socket, m);
-                    break;
-                case READ:
-                    handle_read(new_socket, m);
-                    break;
-                case STAT:
-                    handle_stat(new_socket, m);
-                    break;
-                default:
-                    printf("Unknown operation: %d\n", m.op);
+        while((res = read(new_socket, &m, sizeof(m))>0)){
+            
+            if(m.op==WRITE){
+                handle_write(new_socket, m);
+            }
+            else if (m.op == READ) {
+                handle_read(new_socket, m);
+            } else if (m.op == STAT) {
+                handle_stat(new_socket, m);
+            } else if (m.op == UNLINK) {  
+                handle_unlink(new_socket, m);
             }
         }
 
         close(new_socket);
     }
 
+    
+    // closing the listening socket
     close(server_fd);
+    index_destroy(fd_cache);
     return 0;
 }
-
-// NADA

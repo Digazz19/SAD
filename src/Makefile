@@ -2,7 +2,7 @@ CC=gcc
 CFLAGS= -Wall
 DEPS = metaindex.h remote.h
 OBJP = passthrough.o metaindex.o remote.o
-OBJS = storserver.o remote.o metaindex.o
+OBJS = storserver.o metaindex.o remote.o
 
 LIBS=`pkg-config --cflags --libs glib-2.0` `pkg-config fuse3 --cflags --libs` -lpthread -lcrypto
 

@@ -4,14 +4,9 @@
 
 //struct defining the values of the Hashtable 
 typedef struct filemeta {
-	off_t size;              // tamanho do ficheiro
-    time_t atime;            // último acesso
-    time_t mtime;            // última modificação
-    time_t ctime;            // última alteração de metadados
-    mode_t mode;             // permissões
-    uid_t uid;               // dono
-    gid_t gid;               // grupo
-    char location[512];      // localização do ficheiro (servidor/diretório)
+	int fd;                   // File descriptor aberto no servidor
+    time_t last_access_time;  // Último acesso (para limpeza de FDs ociosos)
+    char full_path[PATH_MAX]; // Caminho completo do arquivo (opcional)
 } Indexmeta;
 
 //structure containing the hashtable structure, global mutex and condition variable
@@ -20,8 +15,6 @@ typedef struct index {
 	pthread_mutex_t mutex;
 	pthread_cond_t cond;
 } Index;
-
-// NADA
 
 
 //Initializes the index structure
@@ -42,3 +35,8 @@ int index_remove(Index* index, char* key);
 
 //Destroys the index structure
 void index_destroy(Index* index);
+
+
+
+
+
