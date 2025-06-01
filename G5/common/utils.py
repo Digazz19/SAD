@@ -24,10 +24,9 @@ def get_healthy_servers(known_servers: List[str]) -> List[str]:
 
 class ReplicaManager:
     """Gestão de réplicas com failover automático."""
-    
     def __init__(self, replication_factor: int = 2):
         self.replication_factor = replication_factor
-    
+
     def select_replica_nodes(self, primary: str, all_nodes: List[str]) -> List[str]:
         """Seleciona nós para replicação usando round-robin."""
         index = all_nodes.index(primary)
