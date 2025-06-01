@@ -21,12 +21,11 @@ class DeepLearningFS(Operations):
     def readdir(self, path, fh):
         return ['.', '..']  # Listagem básica de diretórios
 
-# client/fuse_client.py
 def mount(mount_point):
     FUSE(
         DeepLearningFS(),
         mount_point,
         nothreads=True,
         foreground=True,  # Mantém o processo em primeiro plano
-        allow_other=True  # Permite acesso a outros utilizadores
+        **{"allow_other": True}  # Passa a opção via dicionário
     )
