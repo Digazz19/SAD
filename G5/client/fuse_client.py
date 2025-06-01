@@ -29,10 +29,21 @@ class DeepLearningFS(Operations):
         return ['.', '..']
 
 def mount(mount_point, fuse_options):
+    # Processar opções manualmente para evitar erro de encoding
+    parsed_options = []
+    i = 0
+    while i < len(fuse_options):
+        if fuse_options[i] == '-o':
+            parsed_options.extend(['-o', fuse_options[i+1]])
+            i += 2
+        else:
+            parsed_options.append(fuse_options[i])
+            i += 1
+
     FUSE(
         DeepLearningFS(),
         mount_point,
-        *fuse_options,  # Passa opções como lista
+        *parsed_options,
         nothreads=True,
         foreground=True
     )
