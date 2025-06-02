@@ -4,10 +4,16 @@ import os
 import requests
 import errno
 from fuse import FUSE, Operations, FuseOSError
+from collections import OrderedDict
 
 SERVER_URL = "http://192.168.60.101:5000"
 
 class RemoteFS(Operations):
+
+    def __init__(self):
+        self.cache = OrderedDict()  # LRU cache: {(path, offset, size): data}
+        self.cache_limit = 100  # Máximo de entradas no cache (ajustável)
+
     def create(self, path, mode, fi=None):
         # Cria o ficheiro vazio no servidor
         r = requests.post(f"{SERVER_URL}/create/{path.lstrip('/')}")
@@ -43,13 +49,21 @@ class RemoteFS(Operations):
             raise FuseOSError(errno.ENOENT) 
 
     def read(self, path, size, offset, fh):
-        try:
-            r = requests.get(f"{SERVER_URL}/read/{path.lstrip('/')}", headers={"Range": f"bytes={offset}-{offset+size-1}"})
-            if r.status_code in (200, 206):  # 206 = Partial Content
-                return r.content
-        except requests.RequestException:
-            pass
-        raise FuseOSError(errno.EIO)
+        if path in self.cache:
+            print(f"[CACHE HIT] {path}")
+            data = self.cache[path]
+        else:
+            print(f"[CACHE MISS] {path}")
+            r = requests.get(f"{SERVER_URL}/read/{path.lstrip('/')}")
+            if r.status_code != 200:
+                raise FuseOSError(errno.EIO)
+            data = r.content
+            self.cache[path] = data
+            if len(self.cache) > self.cache_limit:
+                self.cache.popitem(last=False)
+
+        return data[offset:offset+size]
+
 
     def write(self, path, data, offset, fh):
         try:
