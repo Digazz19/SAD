@@ -136,13 +136,20 @@ def remove_dir(path):
             return "OK", 200
     return "Not an empty directory", 400
 
+@app.route("/stat/", defaults={"path": ""}, methods=["GET"])
 @app.route("/stat/<path:path>", methods=["GET"])
 def stat(path):
     full_path = os.path.join(BASE_DIR, path)
     try:
         st = os.stat(full_path)
+        from stat import S_IFDIR, S_IFREG
+        mode = st.st_mode
+        if os.path.isdir(full_path):
+            mode = S_IFDIR | 0o755
+        elif os.path.isfile(full_path):
+            mode = S_IFREG | 0o644
         return jsonify({
-            "st_mode": st.st_mode,
+            "st_mode": mode,
             "st_size": st.st_size,
             "st_uid": st.st_uid,
             "st_gid": st.st_gid,
